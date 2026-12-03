@@ -395,7 +395,7 @@ if('serviceWorker' in navigator){
           <button class="start-btn rank-btn" ontouchend="event.stopPropagation();" onclick="showRanking()" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button>
         </div>
       </div>
-  <div class="app-ver" style="margin-top:6px;padding-top:0;">v6</div>
+  <div class="app-ver" style="margin-top:6px;padding-top:0;">v7</div>
   <div id="user-name-bar" style="margin-top:8px;">
     <div style="display:flex;width:200px;gap:0;margin:0 auto;">
       <input id="user-ini-input" type="text" maxlength="3" placeholder="INI"
@@ -626,7 +626,7 @@ var S={mode:'normal',stim:'std',total:'15',name:'RDS',sport:'',times:[],t0:0,run
    cantidad de rojos claros. Los recorridos son aleatorios y no se repiten (se evitan tambien los ultimos 150 de este movil).
    Metrica (Normal/Extremo): tiempo medio por recorrido (desde que aparece hasta llegar al verde, incluidos los intentos fallidos) y
    tiempo total. Datos: {mode, stim 'std', total '15' (Limite: '30' = segundos), name, ensayos (15; Limite: puntos), avg, tt, ts}. */
-var P2P_LIM_MS=30000, P2P_NEXT_MS=260, P2P_ERR_MS=380, P2P_DIRLOCK=0.6, P2P_LTOL=0.42, P2P_SKIP=0.22, P2P_LCELL=0.55, P2P_LTOUCH=0.40;   /* SKIP: al jugar, tramo a menos de esto de un punto = te lo has saltado */
+var P2P_LIM_MS=30000, P2P_NEXT_MS=260, P2P_ERR_MS=380, P2P_DIRLOCK=0.6, P2P_LTOL=0.42, P2P_SKIP=0.22, P2P_LCELL=0.55, P2P_LTOUCH=0.47, P2P_LWRONG=0.33;   /* SKIP: al jugar, tramo a menos de esto de un punto = te lo has saltado */
 var P2P_HIT={normal:0.30, extremo:0.30, limite:0.36};
 /* aspecto por tamano de rejilla (en casillas): punto negro, punto del recorrido, linea (borde) */
 var P2P_STY={4:{b:0.085,p:0.20,w:0.15}, 5:{b:0.085,p:0.20,w:0.15}, 10:{b:0.11,p:0.32,w:0.26}};
@@ -981,18 +981,27 @@ P2PBoard.prototype.addLim=function(k){
   if(this.role[k]==='e') this.done();
   return this.state==='trace';
 };
+/* v7 (Roberto: v6 'muy sensible: me muevo un poco y aunque luego coja el punto correcto ya me lo da malo'). Generoso con lo
+   correcto y estricto solo con lo incorrecto: entre puntos el dedo puede temblar lo que quiera; el SIGUIENTE punto (horizontal o vertical
+   del ultimo) cuenta a menos de P2P_LTOUCH (0,47 casillas); solo es FALLO tocar claramente (a menos de P2P_LWRONG, 0,33) un punto que
+   no toca: el de la diagonal, uno saltado o uno ya pasado. Un roce de lado (tocar el vecino de arriba/abajo y seguir por la linea) se
+   corrige solo. Volver al punto anterior deshace. Los puntos siguen contando solo si se tocan. */
 P2PBoard.prototype.stepLim=function(q){
-  var r=this.rec, n=r.n, R=P2P_LTOUCH, L=this.cells.length, cur=this.cells[L-1], A=this.apos, vx=q[0]-A[0], vy=q[1]-A[1];
-  if(Math.abs(vx)<=R && Math.abs(vy)<=R) return;   /* encima del ultimo punto: puede girar */
-  if(Math.abs(vx)>R && Math.abs(vy)>R) return this.err('Solo líneas horizontales y verticales, de punto en punto');
-  var cx=cur%n, cy=Math.floor(cur/n), k=-1;
-  if(Math.abs(vy)<=R){ if(Math.abs(vx)>=1-R) k=cy*n+cx+(vx>0?1:-1); }   /* en la fila: llega al punto de al lado */
-  else { if(Math.abs(vy)>=1-R) k=(cy+(vy>0?1:-1))*n+cx; }               /* en la columna */
-  if(k<0) return;
-  var nx=k%n, ny=Math.floor(k/n); if(nx<0||ny<0||ny>=n||Math.abs(nx-cx)+Math.abs(ny-cy)!==1) return;
-  if(p2pDist(q,p2pXY(k,n))>R) return;   /* aun no lo ha tocado */
-  if(L>1 && k===this.cells[L-2]){ this.undo(); return; }   /* vuelve al punto anterior: se deshace */
-  this.addLim(k);
+  var r=this.rec, n=r.n, L=this.cells.length, cur=this.cells[L-1], prev=L>1?this.cells[L-2]:-1, i, k, R=P2P_LTOUCH;
+  if(p2pDist(q,this.apos)<R) return;   /* encima del ultimo punto (puede girar) */
+  function orth(c){ var x=c%n, y=Math.floor(c/n), o=[]; if(x>0) o.push(c-1); if(x<n-1) o.push(c+1); if(y>0) o.push(c-n); if(y<n-1) o.push(c+n); return o; }
+  var self=this, okPt=function(c){ return c===prev || (!self.vis[c] && !(self.role[c]==='e' && self.nv<r.lights.length)); };   /* ya pasado o verde antes de tiempo: solo cuenta si se toca claramente (abajo) */
+  var nb=orth(cur), best=-1, bd=R;
+  for(i=0;i<nb.length;i++){ if(!okPt(nb[i])) continue; var d=p2pDist(q,p2pXY(nb[i],n)); if(d<bd){ bd=d; best=nb[i]; } }
+  if(best>=0){ if(best===prev){ this.undo(); return; } this.addLim(best); return; }   /* toca el siguiente punto */
+  if(prev>=0 && !this.role[cur]){   /* roce de lado: el ultimo fue un punto negro tocado de paso y ahora toca el vecino recto del anterior */
+    var nbp=orth(prev);
+    for(i=0;i<nbp.length;i++){ k=nbp[i]; if(k===cur || !okPt(k) || p2pDist(q,p2pXY(k,n))>=R) continue; if(p2pCheb(k,cur,n)===1 && (k%n!==cur%n) && (Math.floor(k/n)!==Math.floor(cur/n))){ this.undo(); this.addLim(k); return; } }
+  }
+  var cx=Math.round(q[0]-0.5), cy=Math.round(q[1]-0.5);   /* punto de la rejilla mas cercano */
+  if(cx<0||cy<0||cx>=n||cy>=n) return;
+  k=cy*n+cx;
+  if(k!==cur && p2pDist(q,p2pXY(k,n))<P2P_LWRONG) return this.err(this.vis[k]?'Ya habías pasado por ese punto':((this.role[k]==='e' && this.nv<r.lights.length && p2pCheb(k,cur,n)===1 && (k%n===cur%n || Math.floor(k/n)===Math.floor(cur/n)))?'Pasa por todos los rojos claros antes del verde':'Solo líneas horizontales y verticales, de punto en punto'));
 };
 P2PBoard.prototype.done=function(){
   var B=this, ms=performance.now()-B.t0; B.state='done'; B.live(null); B.svg.classList.add('ok');
