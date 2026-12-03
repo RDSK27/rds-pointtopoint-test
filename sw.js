@@ -1,5 +1,5 @@
 /* RDS Point to Point - Service Worker */
-var CACHE = 'pointtopoint-v3';
+var CACHE = 'pointtopoint-v4';
 var ASSETS = [
   './',
   './index.html',
