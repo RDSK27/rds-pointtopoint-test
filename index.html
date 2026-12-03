@@ -241,6 +241,7 @@ if('serviceWorker' in navigator){
   .p2p-svg{display:block;touch-action:none;overflow:visible;}
   .p2p-bg{fill:#fff;stroke:#111;stroke-width:.03;}
   .p2p-b{fill:#111;}
+  .p2p-b.v{fill:#8e1a10;transform-box:fill-box;transform-origin:center;transform:scale(1.35);}   /* v3: puntos negros marcados al pasar (Limite) */
   .p2p-s{fill:#d8281c;stroke:#8e1a10;}
   .p2p-l{fill:#f6b3a9;stroke:#d8281c;}
   .p2p-l.v{fill:#ee8577;}
@@ -394,7 +395,7 @@ if('serviceWorker' in navigator){
           <button class="start-btn rank-btn" ontouchend="event.stopPropagation();" onclick="showRanking()" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button>
         </div>
       </div>
-  <div class="app-ver" style="margin-top:6px;padding-top:0;">v2</div>
+  <div class="app-ver" style="margin-top:6px;padding-top:0;">v3</div>
   <div id="user-name-bar" style="margin-top:8px;">
     <div style="display:flex;width:200px;gap:0;margin:0 auto;">
       <input id="user-ini-input" type="text" maxlength="3" placeholder="INI"
@@ -619,13 +620,13 @@ var S={mode:'normal',stim:'std',total:'15',name:'RDS',sport:'',times:[],t0:0,run
    - Extremo: 5x5, los puntos pueden estar lejos: de uno a otro en linea recta (los negros no cuentan). 15 recorridos de 2 a 8 rojos
      claros (P2P_SEQ.extremo).
    - Limite: 10x10, solo tramos rectos horizontales, verticales o diagonales; si dos puntos no estan alineados se hace una esquina
-     (se gira en un punto de la rejilla). Empieza con 4 rojos claros y sube de uno en uno hasta 10. Hay P2P_LIM_MS (30 s) para pasar
+     (se gira en un punto de la rejilla). v3: el dedo marca cada punto de la rejilla por el que pasa (ver stepLim). Empieza con 4 rojos claros y sube de uno en uno hasta 10. Hay P2P_LIM_MS (30 s) para pasar
      por el maximo de puntos. Resultado = puntos (rojos claros y verdes) por los que se ha pasado, contando el recorrido a medias.
    Dificultad igual en todos los ejercicios (ver generador): mismas medidas de giros/saltos/esquinas y de ordenes posibles para cada
    cantidad de rojos claros. Los recorridos son aleatorios y no se repiten (se evitan tambien los ultimos 150 de este movil).
    Metrica (Normal/Extremo): tiempo medio por recorrido (desde que aparece hasta llegar al verde, incluidos los intentos fallidos) y
    tiempo total. Datos: {mode, stim 'std', total '15' (Limite: '30' = segundos), name, ensayos (15; Limite: puntos), avg, tt, ts}. */
-var P2P_LIM_MS=30000, P2P_NEXT_MS=260, P2P_ERR_MS=380, P2P_DIRLOCK=0.6, P2P_LTOL=0.42, P2P_SKIP=0.22;   /* SKIP: al jugar, tramo a menos de esto de un punto = te lo has saltado */
+var P2P_LIM_MS=30000, P2P_NEXT_MS=260, P2P_ERR_MS=380, P2P_DIRLOCK=0.6, P2P_LTOL=0.42, P2P_SKIP=0.22, P2P_LCELL=0.55;   /* SKIP: al jugar, tramo a menos de esto de un punto = te lo has saltado */
 var P2P_HIT={normal:0.30, extremo:0.30, limite:0.36};
 /* aspecto por tamano de rejilla (en casillas): punto negro, punto del recorrido, linea (borde) */
 var P2P_STY={4:{b:0.085,p:0.20,w:0.15}, 5:{b:0.085,p:0.20,w:0.15}, 10:{b:0.11,p:0.32,w:0.26}};
@@ -845,12 +846,12 @@ P2PBoard.prototype.fit=function(){
     this.svg.setAttribute('width',side); this.svg.setAttribute('height',side); }catch(e){}
 };
 P2PBoard.prototype.paint=function(n,rec){
-  var st=P2P_STY[n]||P2P_STY[5], h='<rect class="p2p-bg" x="0" y="0" width="'+n+'" height="'+n+'" rx="'+(n*0.04)+'"/><g>', i, role={};
+  var st=P2P_STY[n]||P2P_STY[5], h='<rect class="p2p-bg" x="0" y="0" width="'+n+'" height="'+n+'" rx="'+(n*0.04)+'"/>', hb='<g>', i, role={};
   this.svg.setAttribute('viewBox','0 0 '+n+' '+n);
   if(rec){ role[rec.start]='s'; role[rec.end]='e'; rec.lights.forEach(function(x){ role[x]='l'; }); }
-  for(i=0;i<n*n;i++){ if(role[i]) continue; var c=p2pXY(i,n); h+='<circle class="p2p-b" cx="'+c[0]+'" cy="'+c[1]+'" r="'+st.b+'"/>'; }
-  h+='</g><g class="p2p-ln" stroke-linecap="round" stroke-linejoin="round" fill="none"><polyline class="o" stroke-width="'+st.w+'"/><polyline class="i" stroke-width="'+(st.w*0.52)+'"/>'
-    +'<line class="lo" style="display:none" stroke-width="'+(st.w*0.7)+'"/><line class="li" style="display:none" stroke-width="'+(st.w*0.36)+'"/></g><g>';
+  for(i=0;i<n*n;i++){ if(role[i]) continue; var c=p2pXY(i,n); hb+='<circle class="p2p-b" data-b="'+i+'" cx="'+c[0]+'" cy="'+c[1]+'" r="'+st.b+'"/>'; }
+  h+='<g class="p2p-ln" stroke-linecap="round" stroke-linejoin="round" fill="none"><polyline class="o" stroke-width="'+st.w+'"/><polyline class="i" stroke-width="'+(st.w*0.52)+'"/>'
+    +'<line class="lo" style="display:none" stroke-width="'+(st.w*0.7)+'"/><line class="li" style="display:none" stroke-width="'+(st.w*0.36)+'"/></g>'+hb+'</g><g>';   /* v3: puntos negros ENCIMA de la linea (en Limite se ven los que vas marcando) */
   for(i in role){ var p=p2pXY(+i,n); h+='<circle class="p2p-'+role[i]+'" data-i="'+i+'" cx="'+p[0]+'" cy="'+p[1]+'" r="'+st.p+'" stroke-width="'+(st.p*0.28)+'"/>'; }
   this.svg.innerHTML=h+'</g>'; this.role=role; this.n=n;
   this.lnO=this.svg.querySelector('.p2p-ln .o'); this.lnI=this.svg.querySelector('.p2p-ln .i'); this.lvO=this.svg.querySelector('.p2p-ln .lo'); this.lvI=this.svg.querySelector('.p2p-ln .li');
@@ -867,10 +868,11 @@ P2PBoard.prototype.stop=function(){ this.state='off'; if(this.to){ clearTimeout(
 P2PBoard.prototype.reset=function(){
   var B=this, r=B.rec; if(B.to){ clearTimeout(B.to); B.to=0; }
   B.svg.classList.remove('ok','bad');
-  B.apos=p2pXY(r.start,r.n); B.anchor=r.start; B.poly=[B.apos]; B.segs=[]; B.vis={}; B.vis[r.start]=1; B.nv=0; B.dir=null; B.passG=0; B.pid=null;
+  B.apos=p2pXY(r.start,r.n); B.anchor=r.start; B.poly=[B.apos]; B.segs=[]; B.vis={}; B.vis[r.start]=1; B.nv=0; B.dir=null; B.passG=0; B.pid=null; B.cells=[r.start]; B.solid=[1];
   B.state='ready'; B.lines(); B.live(null); B.mark();
 };
-P2PBoard.prototype.mark=function(){ var cs=this.svg.querySelectorAll('circle[data-i]'), i; for(i=0;i<cs.length;i++) cs[i].classList.toggle('v', !!this.vis[+cs[i].getAttribute('data-i')]); };
+P2PBoard.prototype.mark=function(){ var cs=this.svg.querySelectorAll('circle[data-i]'), i; for(i=0;i<cs.length;i++) cs[i].classList.toggle('v', !!this.vis[+cs[i].getAttribute('data-i')]);
+  cs=this.svg.querySelectorAll('circle[data-b]'); for(i=0;i<cs.length;i++) cs[i].classList.toggle('v', !!this.vis[+cs[i].getAttribute('data-b')]); };
 P2PBoard.prototype.lines=function(){ var s=this.poly.map(function(p){ return p[0].toFixed(3)+','+p[1].toFixed(3); }).join(' '); this.lnO.setAttribute('points',s); this.lnI.setAttribute('points',s); };
 P2PBoard.prototype.live=function(q){
   var a=this.apos, els=[this.lvO,this.lvI];
@@ -929,12 +931,12 @@ P2PBoard.prototype.check=function(A,P){   /* tramo nuevo A->P: '' si vale, o el 
 };
 P2PBoard.prototype.step=function(a,q){
   var r=this.rec, mode=r.mode, R=P2P_HIT[mode], i, s;
+  if(mode==='limite') return this.stepLim(q);
   /* el dedo pisa la linea ya hecha (fuera de la zona del punto en el que esta) */
   for(i=0;i<this.segs.length;i++){
     s=this.segs[i];
     if(p2pSegX(a,q,s[0],s[1])){ var X=p2pXPt(a,q,s[0],s[1])||q; if(p2pDist(X,this.apos)>R && p2pDist(q,this.apos)>R*0.5) return this.err(i===this.segs.length-1?'Has pisado la línea':'Has cruzado la línea'); }
   }
-  if(mode==='limite') return this.stepLim(q);
   var k=this.hit(q, mode==='normal');
   if(k<0 || k===this.anchor) return;
   if(this.vis[k]) return this.err('Ya habías pasado por ese punto');
@@ -951,34 +953,37 @@ P2PBoard.prototype.go=function(k){   /* comprobar y unir el punto k */
   if(this.role[k]==='l'){ this.nv++; if(this.opt.onPoint) this.opt.onPoint(this.nv); }
   if(this.role[k]==='e') this.done();
 };
+/* v3 (Roberto: en Limite las esquinas daban mucho fallo). El dedo va MARCANDO cada punto de la rejilla por el que pasa (tambien los
+   negros): el punto marcado es siempre el de la casilla en la que esta el dedo, y como se avanza a pasos cortos solo puede ser vecino del
+   anterior (horizontal, vertical o diagonal), asi que no se salta ninguno y las esquinas salen solas. Volver al punto ANTERIOR deshace
+   el ultimo paso (no es fallo). Cortar una esquina rozando un punto negro (sin llegar cerca de su centro) se convierte en diagonal.
+   Fallos: volver a un punto mas antiguo, cruzar la linea (dos diagonales en X), verde antes de tiempo o levantar el dedo. */
+P2PBoard.prototype.undo=function(){
+  if(this.cells.length<2) return;
+  var k=this.cells.pop(); this.solid.pop(); this.segs.pop(); this.poly.pop(); delete this.vis[k];
+  if(this.role[k]==='l'){ this.nv--; if(this.opt.onPoint) this.opt.onPoint(this.nv); }
+  this.apos=this.poly[this.poly.length-1]; this.anchor=this.cells[this.cells.length-1];
+  this.lines(); this.mark();
+};
 P2PBoard.prototype.stepLim=function(q){
-  var r=this.rec, n=r.n, R=P2P_HIT.limite, A=this.apos, k=this.hit(q,false), dx, dy;
-  if(k>=0 && k!==this.anchor){
-    if(this.vis[k]) return this.err('Ya habías pasado por ese punto');
-    var P=p2pXY(k,n); dx=Math.round(P[0]-A[0]); dy=Math.round(P[1]-A[1]);
-    if(!(dx===0||dy===0||Math.abs(dx)===Math.abs(dy))) return this.err('Solo en línea recta: horizontal, vertical o diagonal');
-    return this.go(k);
-  }
-  var v=[q[0]-A[0],q[1]-A[1]], d=Math.sqrt(v[0]*v[0]+v[1]*v[1]);
-  if(!this.dir){
-    if(d<P2P_DIRLOCK) return;
-    var o=Math.round(Math.atan2(v[1],v[0])/(Math.PI/4));
-    this.dir=[Math.round(Math.cos(o*Math.PI/4)), Math.round(Math.sin(o*Math.PI/4))]; this.passG=0;
-  }
-  var D=this.dir, L=Math.sqrt(D[0]*D[0]+D[1]*D[1]), t=(v[0]*D[0]+v[1]*D[1])/L, perp=Math.abs(v[0]*D[1]-v[1]*D[0])/L;
-  if(perp>P2P_LTOL || t<-R){
-    if(this.passG>0){   /* giro en el ultimo punto de la rejilla por el que ha pasado: esquina */
-      var G=[A[0]+D[0]*this.passG, A[1]+D[1]*this.passG];
-      if(p2pDist(q,G)<1.3){
-        var why=this.check(A,G); if(why) return this.err(why);
-        this.segs.push([A,G]); this.poly.push(G); this.apos=G; this.anchor=-1; this.dir=null; this.passG=0; this.lines();
-        return this.stepLim(q);
-      }
-    }
-    return this.err('Solo en línea recta: horizontal, vertical o diagonal');
-  }
-  var m=Math.round(t/L), Gm=[A[0]+D[0]*m, A[1]+D[1]*m];
-  if(m>=1 && Gm[0]>0 && Gm[1]>0 && Gm[0]<n && Gm[1]<n && p2pDist(q,Gm)<R) this.passG=m;
+  var r=this.rec, n=r.n, cx=Math.floor(q[0]), cy=Math.floor(q[1]);
+  if(cx<0||cy<0||cx>=n||cy>=n) return;   /* fuera del tablero: no marca nada */
+  var k=cy*n+cx, C=p2pXY(k,n), dk=p2pDist(q,C);
+  if(dk>P2P_LCELL) return;   /* cerca de la esquina entre cuatro puntos: zona muerta (una diagonal no roza los de al lado) */
+  var L=this.cells.length, cur=this.cells[L-1], near=dk<0.3;
+  if(k===cur){ if(near) this.solid[L-1]=1; return; }
+  var prev=L>1?this.cells[L-2]:-1;
+  if(k===prev){ this.undo(); return; }   /* vuelve al punto anterior: se deshace */
+  if(p2pCheb(cur,k,n)!==1) return;
+  if(prev>=0 && !this.role[cur] && !this.solid[L-1] && p2pCheb(prev,k,n)===1 && prev%n!==k%n && Math.floor(prev/n)!==Math.floor(k/n)) this.undo();   /* esquina cortada: diagonal */
+  if(this.vis[k]) return this.err('Ya habías pasado por ese punto');
+  var why=this.check(this.apos,C); if(why) return this.err(why);
+  if(this.role[k]==='e' && this.nv<r.lights.length) return this.err('Pasa por todos los rojos claros antes del verde');
+  this.cells.push(k); this.solid.push(near?1:0);
+  this.segs.push([this.apos,C]); this.poly.push(C); this.vis[k]=1; this.apos=C; this.anchor=k;
+  this.lines(); this.mark();
+  if(this.role[k]==='l'){ this.nv++; if(this.opt.onPoint) this.opt.onPoint(this.nv); }
+  if(this.role[k]==='e') this.done();
 };
 P2PBoard.prototype.done=function(){
   var B=this, ms=performance.now()-B.t0; B.state='done'; B.live(null); B.svg.classList.add('ok');
