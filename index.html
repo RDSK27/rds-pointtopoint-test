@@ -395,7 +395,7 @@ if('serviceWorker' in navigator){
           <button class="start-btn rank-btn" ontouchend="event.stopPropagation();" onclick="showRanking()" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button>
         </div>
       </div>
-  <div class="app-ver" style="margin-top:6px;padding-top:0;">v18</div>
+  <div class="app-ver" style="margin-top:6px;padding-top:0;">v19</div>
   <div id="user-name-bar" style="margin-top:8px;">
     <div style="display:flex;width:200px;gap:0;margin:0 auto;">
       <input id="user-ini-input" type="text" maxlength="3" placeholder="INI"
@@ -3475,12 +3475,28 @@ window.addEventListener('resize', function(){ if(M.d && M.d.state==='end') endFi
 (function(){ var s=document.createElement('style'); s.textContent=
   '.p2m{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;touch-action:none;}'
  +'.p2m .p2m-gw{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;}'
- +'.p2m.idle .p2p-svg{opacity:.3;}.p2m.idle .sch-target{background:#8a8a8a;border-top-color:#aaa;}'
+ +'.p2m.idle .p2p-svg{opacity:.3;}.p2m.idle .sch-target{background:#8a8a8a;border-top-color:#aaa;}.p2m.idle.ver .p2p-svg{opacity:.6;}'
  +'.p2m .p2m-t{font:800 13px Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#888;text-align:center;}'
  +'.p2m .p2p-msg{top:6px;}';
  document.head.appendChild(s); })();
 var SEQ={ normal:{10:[2,2,3,3,4,4,4,5,5,5], 15:P2P_SEQ.normal}, extremo:{10:[2,2,3,3,4,4,5,5,6,6], 15:[2,2,2,3,3,3,4,4,4,5,5,5,6,6,6]} };   /* Extremo en Multi hasta 6 (se genera al crear la sala) */
-var bd=null;
+var bd=null, seen=null;
+/* 17-dic-2026 (Roberto): los companeros ven el recorrido atenuado y la linea avanzando punto a punto. El que juega publica con mpProgress
+   {c: puntos tocados, e: fallos de este turno}: va el recorrido entero (si se pierde un aviso, el siguiente lo completa) y como mucho un
+   aviso cada PG_MS, para no cargar la sala (cada aviso llega a todos los moviles). El final no se avisa: ya lo dice el cambio de turno. */
+var PG_MS=350;
+function sender(){
+  var last=0, to=0, v=null, off=false;
+  function go(){ to=0; if(off) return; last=performance.now(); try{ if(window.mpProgress) mpProgress(v); }catch(_){} }
+  return {put:function(x){ v=x; if(off||to) return; var w=last?PG_MS-(performance.now()-last):0; if(w<=0) go(); else to=setTimeout(go,w); }, stop:function(){ off=true; if(to) clearTimeout(to); to=0; }};
+}
+function follow(ctx){   /* pinta en el tablero del que espera lo que lleva hecho el companero */
+  if(!bd || !bd.rec || !seen || seen.step!==ctx.step) return;
+  var g=(ctx.pg && ctx.pg.s===ctx.step && ctx.pg.n) || null, c=(g&&g.c)||[], e=(g&&g.e)||0, r=bd.rec, all=[r.start].concat(c);
+  bd.vis={}; all.forEach(function(i){ bd.vis[i]=1; }); bd.poly=all.map(function(i){ return p2pXY(i,r.n); }); bd.lines(); bd.mark();
+  if(e>seen.e) msg(seen.root, 'Fallo: empieza otra vez');
+  seen.e=e;
+}
 function pack(r){ return {s:r.start, e:r.end, l:r.lights.slice()}; }
 function unpack(o,cfg){ return {n:P2P_N[cfg.mo]||4, mode:cfg.mo, start:o.s, end:o.e, lights:(o.l||[]).slice()}; }
 function draw(stage,ctx,lab,idle,rec){
@@ -3502,20 +3518,28 @@ window.MPA={
   newSet:function(cfg){ var m=cfg.mo==='extremo'?'extremo':'normal', seq=SEQ[m][+(cfg.nr)||15]||SEQ[m][15]; return {list:p2pList(m,seq,{}).map(pack)}; },
   idle:function(stage,ctx){
     var lab=ctx.out?'Equipo eliminado':(ctx.kind==='ind'?'Estación '+(ctx.n||''):'');
-    var root=draw(stage,ctx,lab,true,null);
+    seen=null;
+    var o=(ctx.kind==='grp' && ctx.playing && !ctx.out && !ctx.fin && (ctx.set&&ctx.set.list||[])[ctx.step])||null, rec=o?unpack(o,ctx.cfg):null;
+    var root=draw(stage,ctx,lab,true,rec), w=rec&&(ctx.names||{})[ctx.act];
+    if(w) root.querySelector('.sch-target span').textContent='Juega '+w+' · '+(ctx.step+1)+'/'+ctx.total;
     bd=new P2PBoard(root.querySelector('.p2m-b'),{locked:function(){ return true; }});
-    bd.empty(P2P_N[ctx.cfg.mo]||4); setTimeout(function(){ if(bd) bd.fit(); },30);
+    if(rec){ root.classList.add('ver'); bd.load(rec); bd.state='off'; seen={step:ctx.step, root:root, e:(ctx.pg&&ctx.pg.s===ctx.step&&ctx.pg.n&&ctx.pg.n.e)||0}; follow(ctx); }
+    else bd.empty(P2P_N[ctx.cfg.mo]||4);
+    setTimeout(function(){ if(bd) bd.fit(); },30);
   },
+  idleUpd:function(stage,ctx){ follow(ctx); },
   active:function(stage,ctx,done){
-    var o=(ctx.set&&ctx.set.list||[])[ctx.step], rec=o?unpack(o,ctx.cfg):p2pGen(ctx.cfg.mo==='extremo'?'extremo':'normal',3,{}), fin=false;
+    var o=(ctx.set&&ctx.set.list||[])[ctx.step], rec=o?unpack(o,ctx.cfg):p2pGen(ctx.cfg.mo==='extremo'?'extremo':'normal',3,{}), fin=false, tx=ctx.kind==='grp'?sender():null, ko=0;
+    seen=null;
     var root=draw(stage,ctx,'',false,rec), b=new P2PBoard(root.querySelector('.p2m-b'),{
-      onDone:function(ms){ if(fin) return; fin=true; try{ if(typeof sndSymbol==='function') sndSymbol(); }catch(_){} setTimeout(function(){ done({ok:true, rt:ms}); }, 200); },
-      onErr:function(t){ try{ if(typeof sndFail==='function') sndFail(); }catch(_){} msg(root,t); },
+      onPoint:function(){ if(tx && !fin) tx.put({c:b.poly.slice(1).map(function(p){ return Math.floor(p[1])*rec.n+Math.floor(p[0]); }), e:ko}); },
+      onDone:function(ms){ if(fin) return; fin=true; if(tx) tx.stop(); try{ if(typeof sndSymbol==='function') sndSymbol(); }catch(_){} setTimeout(function(){ done({ok:true, rt:ms}); }, 200); },
+      onErr:function(t){ ko++; if(tx && !fin) tx.put({c:[], e:ko}); try{ if(typeof sndFail==='function') sndFail(); }catch(_){} msg(root,t); },
       onHint:function(t){ msg(root,t); },
       locked:function(){ return fin; }
     });
     bd=b; b.load(rec); setTimeout(function(){ b.fit(); },30);
-    return function(){ fin=true; b.destroy(); if(bd===b) bd=null; };
+    return function(){ fin=true; if(tx) tx.stop(); b.destroy(); if(bd===b) bd=null; };
   },
   resize:function(){ if(bd) bd.fit(); }
 };
